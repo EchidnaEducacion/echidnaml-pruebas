@@ -72,10 +72,12 @@ jobs:
         run: yarn build-web
         env:
           VITE_TEST_VERSION: PR ${{ matrix.version.numero }} · ${{ matrix.version.revision }}
+      # La carpeta va dentro del artefacto: si solo hay uno, download-artifact no la crea.
+      - run: mkdir compilada && cp -al dist/web "compilada/pr-${{ matrix.version.numero }}"
       - uses: actions/upload-artifact@v7
         with:
           name: pr-${{ matrix.version.numero }}
-          path: dist/web
+          path: compilada
           if-no-files-found: error
           retention-days: 1
 
@@ -102,6 +104,7 @@ jobs:
         with:
           pattern: pr-*
           path: compiladas
+          merge-multiple: true
       - run: node scripts/portada.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
