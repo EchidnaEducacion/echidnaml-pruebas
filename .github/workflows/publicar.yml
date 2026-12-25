@@ -1,0 +1,113 @@
+# Publica en https://echidna.es/echidnaml-pruebas/ las PR de echidnaml con la etiqueta «probar».
+# Parte de cero cada vez: lo que ya no tiene la etiqueta desaparece solo.
+name: Publicar la web de pruebas
+
+on:
+  # echidnaml hace un commit vacío aquí cuando cambia una PR con la etiqueta.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Una publicación a la vez. Si llegan varias, la última recoge el estado más reciente.
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  seleccionar:
+    runs-on: ubuntu-24.04
+    outputs:
+      versiones: ${{ steps.seleccionar.outputs.versiones }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.mjs
+      - id: seleccionar
+        run: node scripts/seleccionar.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: seleccion
+          path: seleccion.json
+          retention-days: 7
+
+  compilar:
+    name: Compilar PR ${{ matrix.version.numero }}
+    needs: seleccionar
+    if: needs.seleccionar.outputs.versiones != '[]'
+    # Si una no compila, se publican las demás y la portada lo indica.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.seleccionar.outputs.versiones) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Lo que no cambia no se vuelve a compilar.
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: dist/web
+          key: web-v1-pr-${{ matrix.version.numero }}-${{ matrix.version.sha }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: EchidnaEducacion/echidnaml
+          ref: ${{ matrix.version.sha }}
+          persist-credentials: false
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: yarn
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: yarn install --frozen-lockfile --ignore-scripts
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: yarn build-web
+        env:
+          VITE_TEST_VERSION: PR ${{ matrix.version.numero }} · ${{ matrix.version.revision }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pr-${{ matrix.version.numero }}
+          path: dist/web
+          if-no-files-found: error
+          retention-days: 1
+
+  publicar:
+    needs: [seleccionar, compilar]
+    if: ${{ !cancelled() && needs.seleccionar.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v8
+        with:
+          name: seleccion
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pr-*
+          path: compiladas
+      - run: node scripts/portada.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: sitio
+      - id: deployment
+        uses: actions/deploy-pages@v5
