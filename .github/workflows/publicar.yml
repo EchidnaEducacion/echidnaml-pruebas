@@ -1,9 +1,10 @@
-# Publica en https://echidna.es/echidnaml-pruebas/ las PR de echidnaml con la etiqueta «probar».
+# Publica en https://echidna.es/echidnaml-pruebas/ las PR de echidnaml con la etiqueta «probar»
+# y, como «Próxima versión», lo que hay en main sin publicar.
 # Parte de cero cada vez: lo que ya no tiene la etiqueta desaparece solo.
 name: Publicar la web de pruebas
 
 on:
-  # echidnaml hace un commit vacío aquí cuando cambia una PR con la etiqueta.
+  # echidnaml hace un commit vacío aquí cuando cambia main o una PR con la etiqueta.
   push:
     branches: [main]
   workflow_dispatch:
@@ -38,7 +39,7 @@ jobs:
           retention-days: 7
 
   compilar:
-    name: Compilar PR ${{ matrix.version.numero }}
+    name: Compilar ${{ matrix.version.etiqueta }}
     needs: seleccionar
     if: needs.seleccionar.outputs.versiones != '[]'
     # Si una no compila, se publican las demás y la portada lo indica.
@@ -55,7 +56,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dist/web
-          key: web-v1-pr-${{ matrix.version.numero }}-${{ matrix.version.sha }}
+          key: web-v2-${{ matrix.version.clave }}-${{ matrix.version.sha }}
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
         with:
@@ -71,12 +72,12 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         run: yarn build-web
         env:
-          VITE_TEST_VERSION: PR ${{ matrix.version.numero }} · ${{ matrix.version.revision }}
+          VITE_TEST_VERSION: ${{ matrix.version.etiqueta }} · ${{ matrix.version.revision }}
       # La carpeta va dentro del artefacto: si solo hay uno, download-artifact no la crea.
-      - run: mkdir compilada && cp -al dist/web "compilada/pr-${{ matrix.version.numero }}"
+      - run: mkdir compilada && cp -al dist/web "compilada/${{ matrix.version.clave }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: pr-${{ matrix.version.numero }}
+          name: version-${{ matrix.version.clave }}
           path: compilada
           if-no-files-found: error
           retention-days: 1
@@ -102,7 +103,7 @@ jobs:
           name: seleccion
       - uses: actions/download-artifact@v8
         with:
-          pattern: pr-*
+          pattern: version-*
           path: compiladas
           merge-multiple: true
       - run: node scripts/portada.mjs

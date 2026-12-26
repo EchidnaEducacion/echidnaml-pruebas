@@ -2,37 +2,29 @@
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { REPOSITORIO, github } from './github.mjs';
 
-export function quePidenProbar(descripcion) {
-    const lineas = descripcion.replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');
-    const inicio = lineas.findIndex(linea => /^##\s+qu[eé]\s+probar\s*$/i.test(linea));
-    if (inicio < 0) return '';
-    const resto = lineas.slice(inicio + 1);
-    const fin = resto.findIndex(linea => /^#{1,2}\s/.test(linea));
-    return resto.slice(0, fin < 0 ? undefined : fin).join('\n').trim();
-}
-
 export function escapar(texto) {
     return texto.replace(/[&<>"']/g, caracter => `&#${caracter.charCodeAt(0)};`);
 }
 
-export function enlaceProblema({ numero, revision }) {
-    const datos = new URLSearchParams({ template: 'prueba.yml', version: `PR ${numero} · ${revision}` });
+export function enlaceProblema({ etiqueta, revision }) {
+    const datos = new URLSearchParams({ template: 'prueba.yml', version: `${etiqueta} · ${revision}` });
     return `https://github.com/${REPOSITORIO}/issues/new?${datos}`;
 }
 
 function tarjeta(version) {
-    const { numero, revision, titulo, fecha, instrucciones, compilada } = version;
+    const { clave, etiqueta, revision, titulo, fecha, pruebas, compilada } = version;
     const cuando = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Madrid' })
         .format(new Date(fecha));
     return `
-    <article id="pr-${numero}">
+    <article id="${clave}">
       <h2>${escapar(titulo)}</h2>
-      <p class="datos">PR ${numero} · ${revision} · ${cuando}</p>
+      <p class="datos">${[etiqueta, revision, cuando].filter(dato => dato !== titulo).join(' · ')}</p>
       <h3>Qué probar</h3>
-      ${instrucciones || '<p>Todavía no hay instrucciones para esta versión.</p>'}
+      ${pruebas.map(({ titulo, html }) => (titulo ? `<h4>${escapar(titulo)}</h4>` : '') + html).join('\n')
+        || '<p>Todavía no hay instrucciones para esta versión.</p>'}
       <p class="acciones">
         ${compilada
-            ? `<a class="abrir" href="./pr-${numero}/${revision}/" target="_blank" rel="noopener">Abrir</a>
+            ? `<a class="abrir" href="./${clave}/${revision}/" target="_blank" rel="noopener">Abrir</a>
         <a class="problema" href="${escapar(enlaceProblema(version))}" target="_blank" rel="noopener">Contar un problema</a>`
             : '<strong>Esta versión no se ha podido preparar. Estamos en ello.</strong>'}
       </p>
@@ -57,7 +49,8 @@ async function mantener(publicacion, rutas) {
     // Borrar lo que guardaron las versiones que ya no están. Nunca lo de la web oficial.
     const base = new URL('./', location.href);
     const vigentes = rutas.map(ruta => new URL(ruta, base).pathname);
-    const retirada = ruta => ruta.startsWith(`${base.pathname}pr-`) && !vigentes.some(vigente => ruta.startsWith(vigente));
+    const retirada = ruta => ruta.startsWith(base.pathname) && ruta !== base.pathname
+        && !vigentes.some(vigente => ruta.startsWith(vigente));
     for (const registro of await navigator.serviceWorker?.getRegistrations() ?? []) {
         if (retirada(new URL(registro.scope).pathname)) await registro.unregister();
     }
@@ -68,7 +61,7 @@ async function mantener(publicacion, rutas) {
 }
 
 export function portada({ versiones, omitidas }, publicacion) {
-    const rutas = versiones.filter(({ compilada }) => compilada).map(({ numero, revision }) => `pr-${numero}/${revision}/`);
+    const rutas = versiones.filter(({ compilada }) => compilada).map(({ clave, revision }) => `${clave}/${revision}/`);
     return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -88,6 +81,7 @@ export function portada({ versiones, omitidas }, publicacion) {
     .aviso ul { margin: .5rem 0 0; padding-left: 1.25rem; }
     h2 { margin: 0; font-size: 1.3rem; line-height: 1.3; }
     h3 { margin: 1rem 0 .25rem; font-size: 1rem; }
+    h4 { margin: 1.25rem 0 .25rem; font-size: 1.05rem; color: #1d4f91; }
     .datos { margin: .25rem 0 0; color: #5b6b74; font-size: .9rem; }
     .acciones { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0 0; }
     .acciones a { padding: .6rem 1.4rem; border: 2px solid #1f6f4a; border-radius: 99px; text-decoration: none; font-weight: 600; color: #1f6f4a; }
@@ -112,7 +106,7 @@ export function portada({ versiones, omitidas }, publicacion) {
       </ul>
     </div>${versiones.map(tarjeta).join('')}
     ${versiones.length ? '' : '<article><h2>Ahora mismo no hay nada que probar</h2><p>Vuelve cuando te avisemos. ¡Gracias!</p></article>'}
-    ${omitidas.length ? `<p>No caben más versiones a la vez. En espera: ${omitidas.map(({ numero, titulo }) => `${escapar(titulo)} (PR ${numero})`).join(', ')}.</p>` : ''}
+    ${omitidas.length ? `<p>No caben más versiones a la vez. En espera: ${omitidas.map(({ etiqueta, titulo }) => `${escapar(titulo)} (${etiqueta})`).join(', ')}.</p>` : ''}
     <p>¿Buscas la versión terminada? Está en <a href="https://echidna.es/echidnaml/">echidna.es/echidnaml</a>.</p>
   </main>
   <script>(${mantener})(${JSON.stringify(publicacion)}, ${JSON.stringify(rutas)});</script>
@@ -121,13 +115,13 @@ export function portada({ versiones, omitidas }, publicacion) {
 `;
 }
 
-export function redireccion({ numero }) {
+export function redireccion({ etiqueta }) {
     return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="robots" content="noindex">
-  <title>PR ${numero}</title>
+  <title>${etiqueta}</title>
   <script>
     fetch('./revision.txt', { cache: 'no-store' })
       .then(respuesta => respuesta.text())
@@ -145,19 +139,20 @@ if (import.meta.main) {
     await rm('sitio', { recursive: true, force: true });
     await mkdir('sitio');
     for (const version of seleccion.versiones) {
-        const texto = quePidenProbar(version.descripcion);
-        // GitHub devuelve el HTML ya limpio.
-        version.instrucciones = texto && await (await github('/markdown', {
-            method: 'POST',
-            body: JSON.stringify({ text: texto, mode: 'gfm', context: REPOSITORIO })
-        })).text();
-        const compilada = `compiladas/pr-${version.numero}`;
+        for (const prueba of version.pruebas) {
+            // GitHub devuelve el HTML ya limpio.
+            prueba.html = await (await github('/markdown', {
+                method: 'POST',
+                body: JSON.stringify({ text: prueba.texto, mode: 'gfm', context: REPOSITORIO })
+            })).text();
+        }
+        const compilada = `compiladas/${version.clave}`;
         version.compilada = await access(`${compilada}/index.html`).then(() => true, () => false);
         if (!version.compilada) {
-            console.log(`::warning::La PR ${version.numero} no se ha podido compilar`);
+            console.log(`::warning::${version.etiqueta}: no se ha podido compilar`);
             continue;
         }
-        const destino = `sitio/pr-${version.numero}`;
+        const destino = `sitio/${version.clave}`;
         await mkdir(destino);
         await rename(compilada, `${destino}/${version.revision}`);
         await writeFile(`${destino}/revision.txt`, version.revision);
