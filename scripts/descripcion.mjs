@@ -5,5 +5,8 @@ export function quePidenProbar(descripcion) {
     if (inicio < 0) return '';
     const resto = lineas.slice(inicio + 1);
     const fin = resto.findIndex(linea => /^#{1,2}\s/.test(linea));
-    return resto.slice(0, fin < 0 ? undefined : fin).join('\n').trim();
+    return resto.slice(0, fin < 0 ? undefined : fin)
+        // La firma de Claude Code cierra la descripción y no es parte de los pasos.
+        .filter(linea => !/^🤖 Generated with /u.test(linea))
+        .join('\n').trim();
 }

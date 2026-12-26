@@ -106,3 +106,7 @@ test('ordena las versiones por número', () => {
     assert.equal(ultimaVersion(['v1.10.0', 'v1.11.0-beta2', 'v1.11.0-beta10']), 'v1.11.0-beta10');
     assert.equal(ultimaVersion([]), undefined);
 });
+
+test('la firma de la descripción no sale en los pasos', () => {
+    assert.equal(quePidenProbar('## Qué probar\n1. Abrir\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'), '1. Abrir');
+});
