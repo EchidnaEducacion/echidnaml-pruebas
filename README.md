@@ -4,10 +4,7 @@ Publica en <https://echidna.es/echidnaml-pruebas/> las ramas de [EchidnaML Web](
 
 ## Publicar una rama
 
-1. Abre una PR en `echidnaml` y escribe en su descripción un apartado `## Qué probar`, con pasos que entienda alguien que no programa.
-2. Ponle la etiqueta `probar`. En unos minutos aparece en la portada.
-
-Cada cambio en la PR actualiza la versión. Al quitar la etiqueta, cerrar la PR o fusionarla, desaparece.
+Pon la etiqueta `probar` a una PR de `echidnaml`. La guía completa está en [Probar una rama antes de fusionarla](https://github.com/EchidnaEducacion/echidnaml/blob/main/CI-CD-STRATEGY.md#probar-una-rama-antes-de-fusionarla).
 
 ## Cómo funciona
 

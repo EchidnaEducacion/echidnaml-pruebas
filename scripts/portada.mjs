@@ -106,6 +106,7 @@ export function portada({ versiones, omitidas }, publicacion) {
       <strong>Antes de empezar</strong>
       <ul>
         <li>Usa Chrome o Chromium en un ordenador o en un Chromebook.</li>
+        <li>Entra siempre desde esta página: si dejas una versión abierta, no verás los cambios nuevos.</li>
         <li>Abre una sola versión cada vez y cierra la oficial: si no, se pueden mezclar los modelos.</li>
         <li>Para contar un problema necesitas una cuenta de GitHub.</li>
       </ul>
